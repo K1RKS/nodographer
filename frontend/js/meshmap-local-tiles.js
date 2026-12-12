@@ -7,7 +7,10 @@
  *
  * Expected shape:
  * {
- *   "mapTileServers": { "name": "//host/{z}/{x}/{y}.png", ... },
+ *   "mapTileServers": {
+ *     "name": "//host/{z}/{x}/{y}.png",
+ *     "other": { "url": "...", "maxNativeZoom": 17, "maxZoom": 19, "attribution": "..." }
+ *   },
  *   "defaultTileServer": "name",
  *   "priority": ["name1", "name2"],
  *   "replace": false
@@ -71,6 +74,7 @@ const MAP_DEFAULTS = {
   kilometers: false,
   mapCenterCoords: [39.8, -98.6],
   mapInitialZoom: 4,
+  maxZoom: 18,
   reportBrowserTitle: 'Node Report',
   reportPageTitle: 'Node Report',
   mapTileServers: { 'inet.Street': '//{s}.tile.openstreetmap.org/{z}/{x}/{y}.png' },
@@ -116,6 +120,11 @@ function applyFrontendMapConfig(mapInfo, cfg) {
     mapInfo.mapInitialZoom = cfg.initialZoom;
   } else if (!isFiniteNumber(mapInfo.mapInitialZoom)) {
     mapInfo.mapInitialZoom = MAP_DEFAULTS.mapInitialZoom;
+  }
+  if (isFiniteNumber(cfg.maxZoom)) {
+    mapInfo.maxZoom = cfg.maxZoom;
+  } else if (!isFiniteNumber(mapInfo.maxZoom)) {
+    mapInfo.maxZoom = MAP_DEFAULTS.maxZoom;
   }
 
   if (cfg.tileServers && typeof cfg.tileServers === 'object' && Object.keys(cfg.tileServers).length) {

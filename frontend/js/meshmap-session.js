@@ -25,9 +25,12 @@
     try {
       var servers = (mapInfo && mapInfo.mapTileServers) || {};
       var parts = Object.keys(servers).sort().map(function (k) {
-        return k + '=' + String(servers[k]);
+        var v = servers[k];
+        // String URLs stay as-is; object entries (url/maxZoom/…) need stable JSON.
+        return k + '=' + (typeof v === 'string' ? v : JSON.stringify(v));
       });
       parts.push('default=' + String((mapInfo && mapInfo.defaultTileServer) || ''));
+      parts.push('maxZoom=' + String((mapInfo && mapInfo.maxZoom) != null ? mapInfo.maxZoom : ''));
       return hashString(parts.join('|'));
     } catch (e) {
       return null;

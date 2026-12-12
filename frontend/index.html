@@ -137,24 +137,60 @@ function initializeMap() {
 
   // Initialize map tile layers
 	const tileEntries = Object.entries(mapInfo['mapTileServers'] || {});
-	const tileOrder = tileEntries.map(([k]) => k);
 	const preferredDefault = mapInfo['defaultTileServer'];
+	// Map maxZoom from config/nodographer.json (default 18). Per-tile maxZoom
+	// falls back to this; raise it (e.g. 20) when providers support deeper zoom.
+	const mapMaxZoom = (typeof mapInfo.maxZoom === 'number' && isFinite(mapInfo.maxZoom))
+		? mapInfo.maxZoom
+		: 18;
+	const DEFAULT_TILE_ATTR = '&copy; OpenStreetMap contributors';
+	function normalizeTileEntry(v) {
+		if (typeof v === 'string') {
+			return { url: v, maxZoom: mapMaxZoom, attribution: DEFAULT_TILE_ATTR };
+		}
+		if (!v || typeof v !== 'object' || typeof v.url !== 'string' || !v.url) {
+			return null;
+		}
+		const entry = {
+			url: v.url,
+			maxZoom: (typeof v.maxZoom === 'number' && isFinite(v.maxZoom)) ? v.maxZoom : mapMaxZoom,
+			attribution: (typeof v.attribution === 'string' && v.attribution)
+				? v.attribution
+				: DEFAULT_TILE_ATTR
+		};
+		if (typeof v.maxNativeZoom === 'number' && isFinite(v.maxNativeZoom)) {
+			entry.maxNativeZoom = v.maxNativeZoom;
+		}
+		return entry;
+	}
+
+	const tileOrder = [];
+	for (const [k, v] of tileEntries) {
+		const tile = normalizeTileEntry(v);
+		if (!tile) {
+			console.warn('Skipping tile server with invalid entry:', k);
+			continue;
+		}
+		const opts = {
+			className: 'map-tiles',
+			attribution: tile.attribution,
+			maxZoom: tile.maxZoom
+		};
+		if (tile.maxNativeZoom != null) {
+			opts.maxNativeZoom = tile.maxNativeZoom;
+		}
+		baseLayers[k] = new L.tileLayer(tile.url, opts);
+		tileOrder.push(k);
+		numMaps++;
+		mapNum = "map" + numMaps;
+	}
+
 	// Session tileserver (tab session) beats configured default on refresh
 	let defaultKey = (window.MeshmapSession
 		? MeshmapSession.resolveBaseLayerName(tileOrder, preferredDefault)
-		: (preferredDefault && (preferredDefault in mapInfo['mapTileServers']) ? preferredDefault : null));
-
-	for (const [k, v] of tileEntries) {
-		// Prefer mesh-local tiles when both page and tile hostnames are on .local.mesh
-		const layer = new L.tileLayer(v, { className: 'map-tiles', attribution: '&copy; OpenStreetMap contributors' });
-		baseLayers[k] = layer;
-
-		if (!defaultKey) {
-			defaultKey = k;
-		}
-
-		numMaps++;
-		mapNum = "map" + numMaps;
+		: (preferredDefault && tileOrder.indexOf(preferredDefault) !== -1 ? preferredDefault : null));
+	if (!defaultKey && tileOrder.length) {
+		defaultKey = tileOrder[0];
 	}
 
 	if (defaultKey && baseLayers[defaultKey]) {
@@ -396,9 +432,11 @@ const __meshmapView = (window.MeshmapSession
 	? MeshmapSession.resolveInitialView(mapInfo)
 	: { center: mapInfo['mapCenterCoords'], zoom: mapInfo['mapInitialZoom'], source: 'config' });
 
-// Keep the initial zoom inside the map's zoom range.
+// Keep the initial zoom inside the map's zoom range (configured maxZoom).
 const __meshmapMinZoom = 0;
-let __meshmapMaxZoom = 18;
+let __meshmapMaxZoom = (typeof mapInfo.maxZoom === 'number' && isFinite(mapInfo.maxZoom))
+	? mapInfo.maxZoom
+	: 18;
 let __meshmapZoom = Number(__meshmapView.zoom);
 if (!isFinite(__meshmapZoom)) __meshmapZoom = Number(mapInfo['mapInitialZoom']) || 0;
 __meshmapZoom = Math.max(__meshmapMinZoom, __meshmapZoom); // upper bound clamped right after map creation
@@ -407,7 +445,7 @@ map = L.map('map', {
 	center: __meshmapView.center,
 	zoom: __meshmapZoom,
 	minZoom: 0,
-	maxZoom: 18,
+	maxZoom: __meshmapMaxZoom,
 	layers: [defaultMap, band2, band3, band5, band900, noRF, superNodes, RFLinksTxRate]
 });
 __meshmapMaxZoom = map.getMaxZoom();

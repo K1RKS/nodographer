@@ -368,12 +368,22 @@ Copied from `frontend/config/nodographer.example.json`:
   "map": {
     "title": "Nodographer Mesh Map",
     "centerLat": 43.97, "centerLon": -120.034, "initialZoom": 7,
+    "maxZoom": 18,
     "distanceUnits": "miles",
     "contact": "", "attribution": "© OpenStreetMap contributors",
     "reportBrowserTitle": "Nodographer Node Report", "reportPageTitle": "Node Report",
     "geocoderUrl": "",
-    "tileServers": { "inet.Street": "//{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" },
-    "priority": ["inet.Street"],
+    "tileServers": {
+      "inet.Topographic": {
+        "url": "//{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
+        "maxNativeZoom": 17
+      },
+      "inet.Street": {
+        "url": "//{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+        "maxZoom": 19
+      }
+    },
+    "priority": ["inet.Topographic", "inet.Street"],
     "defaultTileServer": "inet.Street"
   }
 }
@@ -381,6 +391,8 @@ Copied from `frontend/config/nodographer.example.json`:
 
 - `meshinfo.baseUrl` can be relative to the frontend root or absolute. See the modes table above. Without a config file it defaults to `data/`.
 - Each `map` setting falls back first to the same value in `map_data.json` (snapshots from older pollers still carry them), then to built-in defaults.
+- `map.maxZoom` (default **18**) is the Leaflet map zoom ceiling. Raise it when tile providers support deeper zoom (some installs use **20**). Restored session/URL hash zoom is clamped to this value.
+- Each `map.tileServers` entry may be a URL string (unchanged) or an object `{ "url", "maxNativeZoom?", "maxZoom?", "attribution?" }`. Missing `maxZoom` falls back to `map.maxZoom`; missing `attribution` uses the default OSM credit. OpenTopoMap often uses `maxNativeZoom: 17`; Esri/OSM commonly use `maxZoom: 19` (raise `map.maxZoom` so those levels are reachable).
 - The legacy `frontend/data/tileservers.local.json` override is still applied last if present.
 
 ## Command Line Options

@@ -11,6 +11,7 @@
     "centerLat": 43.970,
     "centerLon": -120.034,
     "initialZoom": 7,
+    "maxZoom": 18,
     "distanceUnits": "miles",
     "contact": "",
     "attribution": "© OpenStreetMap contributors",
@@ -21,8 +22,14 @@
       "aredn.K1RKS": "//k1rks-tileserver-world.local.mesh/hot/{z}/{x}/{y}.png",
       "aredn.K9RCP": "//wvmn-tileserver.local.mesh/osm/tiles/{z}/{x}/{y}.png",
       "aredn.W7SLZ": "//w7slz-tileserver.local.mesh:8080/styles/basic-preview/512/{z}/{x}/{y}.png",
-      "inet.Topographic": "//{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
-      "inet.Street": "//{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+      "inet.Topographic": {
+        "url": "//{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
+        "maxNativeZoom": 17
+      },
+      "inet.Street": {
+        "url": "//{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+        "maxZoom": 19
+      }
     },
     "priority": ["aredn.K1RKS", "aredn.K9RCP", "aredn.W7SLZ", "inet.Topographic", "inet.Street"]
   }
