@@ -129,6 +129,12 @@ loadMapDataWithLocalTileOverrides()
 function initializeMap() {
   // Map initialization code will run here after JSON is loaded
 
+	// Validate saved state (session view/layer, URL hash) against the current
+	// tile configuration before anything is restored.
+	if (window.MeshmapSession && MeshmapSession.applyConfig) {
+		MeshmapSession.applyConfig(mapInfo);
+	}
+
   // Initialize map tile layers
 	const tileEntries = Object.entries(mapInfo['mapTileServers'] || {});
 	const tileOrder = tileEntries.map(([k]) => k);
@@ -169,22 +175,36 @@ function initializeMap() {
 		defaultMap.on('tileerror', switchToNextTileLayer);
 	}
 
-	// Attach tile error handler to auto-fallback by priority order
+	// Attach tile error handler to auto-fallback by priority order.
+	// Each layer is tried at most once and only a burst of errors (not a single
+	// missing tile) triggers a switch, so one bad tile or an unreachable layer
+	// cannot make the base layer cycle endlessly.
+	const failedTileLayers = new Set();
+	let tileErrorBurst = { name: null, count: 0, first: 0 };
 	function switchToNextTileLayer() {
-		if (!defaultMapName) return;
+		if (!defaultMapName || !window.map) return;
+		const now = Date.now();
+		if (tileErrorBurst.name !== defaultMapName || now - tileErrorBurst.first > 5000) {
+			tileErrorBurst = { name: defaultMapName, count: 0, first: now };
+		}
+		tileErrorBurst.count++;
+		if (tileErrorBurst.count < 3) return;
+		failedTileLayers.add(defaultMapName);
 		const idx = tileOrder.indexOf(defaultMapName);
 		for (let step = 1; step < tileOrder.length; step++) {
 			const nextIdx = (idx + step) % tileOrder.length;
 			const nextName = tileOrder[nextIdx];
 			const nextLayer = baseLayers[nextName];
-			if (nextLayer) {
+			if (nextLayer && !failedTileLayers.has(nextName)) {
 				if (defaultMap) {
+					defaultMap.off('tileerror', switchToNextTileLayer);
 					map.removeLayer(defaultMap);
 				}
 				defaultMap = nextLayer;
 				defaultMapName = nextName;
 				nextLayer.addTo(map);
 				nextLayer.on('tileerror', switchToNextTileLayer);
+				tileErrorBurst = { name: null, count: 0, first: 0 };
 				break;
 			}
 		}
@@ -376,17 +396,48 @@ const __meshmapView = (window.MeshmapSession
 	? MeshmapSession.resolveInitialView(mapInfo)
 	: { center: mapInfo['mapCenterCoords'], zoom: mapInfo['mapInitialZoom'], source: 'config' });
 
+// Keep the initial zoom inside the map's zoom range.
+const __meshmapMinZoom = 0;
+let __meshmapMaxZoom = 18;
+let __meshmapZoom = Number(__meshmapView.zoom);
+if (!isFinite(__meshmapZoom)) __meshmapZoom = Number(mapInfo['mapInitialZoom']) || 0;
+__meshmapZoom = Math.max(__meshmapMinZoom, __meshmapZoom); // upper bound clamped right after map creation
+
 map = L.map('map', {
 	center: __meshmapView.center,
-	zoom: __meshmapView.zoom,
+	zoom: __meshmapZoom,
 	minZoom: 0,
 	maxZoom: 18,
 	layers: [defaultMap, band2, band3, band5, band900, noRF, superNodes, RFLinksTxRate]
 });
+__meshmapMaxZoom = map.getMaxZoom();
+if (map.getZoom() > __meshmapMaxZoom || map.getZoom() < map.getMinZoom()) {
+	map.setZoom(Math.max(map.getMinZoom(), Math.min(__meshmapMaxZoom, map.getZoom())), { animate: false });
+}
 
+// Clamp a restored view (session or URL hash) to the map's zoom range and valid
+// coordinates instead of leaving an out-of-range view in place.
+function clampMapView() {
+	if (window.MeshmapSession && MeshmapSession.clampView) {
+		MeshmapSession.clampView(map, mapInfo);
+	}
+}
+// A hash zoom beyond maxZoom: rewrite it to maxZoom before L.Hash reads it.
+(function sanitizeHashZoom() {
+	if (!window.MeshmapSession || !MeshmapSession.parseHashView) return;
+	const hv = MeshmapSession.parseHashView();
+	if (hv && hv.zoom > __meshmapMaxZoom) {
+		try {
+			history.replaceState(null, '', location.pathname + location.search + '#' + __meshmapMaxZoom + '/' + hv.center[0] + '/' + hv.center[1]);
+		} catch (e) {}
+	}
+})();
+clampMapView();
 
 //map hash (shareable URL view). If a hash is present it wins after init; otherwise session view applies.
 hash = new L.Hash(map);
+clampMapView();
+map.on('zoomend moveend', clampMapView);
 if (__meshmapView.source === 'session' && window.MeshmapSession && !MeshmapSession.hasUrlHashView()) {
 	try { hash.onMapMove(); } catch (e) {}
 }
